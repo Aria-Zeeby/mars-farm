@@ -52,11 +52,13 @@ func _process(delta: float) -> void:
 		_set_phase("day")
 	if prev < DUSK_T and t >= DUSK_T:
 		_set_phase("dusk")
-		dusk_started.emit(sol)
-		EventBus.dusk_started.emit(sol)
-		if is_raid_sol():
+		var raid := is_raid_sol()
+		if raid:
 			hold = true   # Defense starts the raid on dusk_started and calls release_hold() at the end
 			t = DUSK_T
+		dusk_started.emit(sol)
+		EventBus.dusk_started.emit(sol)
+		if raid:
 			return
 	if prev < NIGHT_T and t >= NIGHT_T:
 		_set_phase("night")
