@@ -37,6 +37,33 @@ func wait_phase(p: String, n: int = 120) -> bool:
 			return true
 	return false
 
+func press_interact() -> void:
+	var ev := InputEventAction.new()
+	ev.action = "interact"
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await process_frame
+	var up := InputEventAction.new()
+	up.action = "interact"
+	up.pressed = false
+	Input.parse_input_event(up)
+	await process_frame
+
+func kill_swarm() -> bool:
+	for i in 60:
+		var sw = get_first_node_in_group("damageable_swarm")
+		if sw == null or not sw.has_method("alive_count"):
+			await process_frame
+			continue
+		if int(sw.call("alive_count")) == 0:
+			return true
+		sw.call("hit_at", Vector2(800, 500), 100000.0, 100000)
+		await process_frame
+	return false
+
+func hive_node() -> Node:
+	return main.get("current")
+
 func _run() -> void:
 	GS = root.get_node("GameState")
 	SC = root.get_node("SolClock")
@@ -127,6 +154,40 @@ func _run() -> void:
 	ok(await wait_phase("farm"), "hive -> farm after mid-raid exit")
 	await frames(10)
 	ok(not SC.hold, "no stuck hold after mid-raid round trip")
+
+	# hive crawl: floor 1 -> clear -> stairs -> floor 2 -> hatch -> farm
+	var HL = load("res://scripts/hive/hive_logic.gd")
+	EB.scene_change_requested.emit("hive")
+	ok(await wait_phase("hive"), "farm -> hive (crawl)")
+	await frames(10)
+	ok(GS.hive_floor == 1, "crawl starts on floor 1")
+	ok(await kill_swarm(), "floor 1 swarm killable")
+	await frames(5)
+	ok(hive_node().get("cleared") == true, "floor 1 cleared")
+	var pl: Node2D = get_first_node_in_group("player")
+	pl.global_position = HL.STAIRS
+	await frames(2)
+	await press_interact()
+	await frames(5)
+	ok(GS.hive_floor == 2, "stairs -> floor 2 (got %d)" % GS.hive_floor)
+	ok(not hive_node().get("cleared") == true, "floor 2 starts sealed")
+	pl = get_first_node_in_group("player")
+	pl.global_position = HL.HATCH
+	await frames(2)
+	await press_interact()
+	ok(await wait_phase("farm"), "hatch -> farm")
+	ok(GS.hive_floor == 0, "hive_floor reset on exit")
+	ok(not SC.hold, "no hold after crawl")
+
+	# hive death -> dragged home at half hp
+	EB.scene_change_requested.emit("hive")
+	ok(await wait_phase("hive"), "farm -> hive (death)")
+	await frames(10)
+	GS.damage_player(GS.hp)
+	ok(await wait_phase("farm"), "hive death -> farm")
+	await frames(5)
+	ok(GS.hp == int(GS.max_hp * 0.5), "hp = max/2 after hive death (got %d/%d)" % [GS.hp, GS.max_hp])
+	ok(GS.hive_floor == 0, "hive_floor reset after death")
 
 	print("%d checks, %d failed" % [checks, failed])
 	quit(1 if failed else 0)
