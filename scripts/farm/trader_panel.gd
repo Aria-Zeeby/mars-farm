@@ -11,6 +11,7 @@ var _buttons: Array[Button] = []
 
 func _ready() -> void:
 	layer = 20
+	add_to_group("modal_ui")  # HUD skips Esc-to-pause while this is visible
 	visible = false
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
